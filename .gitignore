@@ -1,0 +1,10 @@
+# Python / backend
+backend/.venv/
+__pycache__/
+*.pyc
+backend/data/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
