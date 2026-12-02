@@ -325,8 +325,8 @@ function VecMap(host){
   var dx=e.clientX-self.drag.x,dy=e.clientY-self.drag.y;
   if(Math.abs(dx)+Math.abs(dy)>4)self.moved=true;
   var s=self.scale();
-  self.center.lon=self.drag.lon-dx/s/R2D;
-  self.center.lat=self.invMercY(self.mercY(self.drag.lat)-dy/s);
+  self.center.lon=self.drag.lon-dx/s*R2D;
+  self.center.lat=self.invMercY(self.mercY(self.drag.lat)+dy/s);
   self.center.lon=((self.center.lon+540)%360)-180;self.queue()});
  cv.addEventListener('pointerup',function(e){var d=self.drag;self.drag=null;
   if(d&&!self.moved&&self.onClick){var r=cv.getBoundingClientRect();
@@ -367,8 +367,36 @@ function VecMap(host){
   self.queue()};
  self.zoomBy=function(d){self.zoom=clamp(self.zoom+d,1,9);self.queue()};
  self.draw=function(){try{vecDraw(self,self.scene||scene)}catch(e){}};
+ if(window.ResizeObserver)new ResizeObserver(function(){self.resize()}).observe(host);
  self.resize();
  return self}
+/* Полигон без разрывов на шве карты (center.lon±180°): долготы разворачиваются
+   непрерывно, полигон рисуется с копиями через ширину мира. Кольца, обходящие
+   полюс (Антарктида), замыкаются по краю проекции, а не хордой через материк. */
+function wrapDeg(d){d=(d+180)%360;if(d<0)d+=360;return d-180}
+function vecRing(vm,ring,latI,lonI){
+ var s=vm.scale()*D2R,xs=[],ys=[],mn=1e9,mx=-1e9,deg=0,prev=0,latSum=0,x0=0,j,lat,lon,x;
+ for(j=0;j<ring.length;j++){
+  lat=+ring[j][latI];lon=+ring[j][lonI];
+  if(!j)x0=vm.project(lat,lon)[0];else deg+=wrapDeg(lon-prev);
+  prev=lon;x=x0+deg*s;
+  xs.push(x);ys.push(vm.project(lat,0)[1]);latSum+=lat;
+  if(x<mn)mn=x;if(x>mx)mx=x}
+ var net=ring.length?deg+wrapDeg(+ring[0][lonI]-prev):0;
+ return{xs:xs,ys:ys,mn:mn,mx:mx,wrap:Math.abs(net)>180,south:latSum<0}}
+function vecPoly(vm,ring,latI,lonI,fill,stroke,lw,dash){
+ var r=vecRing(vm,ring,latI,lonI),n=r.xs.length;if(n<2)return;
+ var c=vm.ctx,ww=2*Math.PI*vm.scale(),py=r.wrap?vm.project(r.south?-90:90,0)[1]:0,
+  k0=Math.ceil(-r.mx/ww),k1=Math.floor((vm.w-r.mn)/ww),k,j,o;
+ for(k=k0;k<=k1;k++){o=k*ww;
+  c.beginPath();c.moveTo(r.xs[0]+o,r.ys[0]);
+  for(j=1;j<n;j++)c.lineTo(r.xs[j]+o,r.ys[j]);
+  if(r.wrap){c.lineTo(r.xs[n-1]+o,py);c.lineTo(r.xs[0]+o,py)}
+  c.closePath();
+  if(fill){c.fillStyle=fill;c.fill()}
+  if(stroke){
+   if(r.wrap){c.beginPath();c.moveTo(r.xs[0]+o,r.ys[0]);for(j=1;j<n;j++)c.lineTo(r.xs[j]+o,r.ys[j])}
+   c.strokeStyle=stroke;c.lineWidth=lw||1;c.setLineDash(dash||[]);c.stroke();c.setLineDash([])}}}
 function vecDraw(vm,sc){
  if(!vm.w||!vm.ctx)return;
  var c=vm.ctx,W=vm.w,H=vm.h,i,j,p,q;
@@ -390,20 +418,11 @@ function vecDraw(vm,sc){
   for(var la=-84;la<=84;la+=4){p=vm.project(la,lon2);la===-84?c.moveTo(p[0],p[1]):c.lineTo(p[0],p[1])}c.stroke()}
  for(var la2=-75;la2<=75;la2+=15){c.beginPath();
   for(var lo=-180;lo<=180;lo+=4){p=vm.project(la2,lo);lo===-180?c.moveTo(p[0],p[1]):c.lineTo(p[0],p[1])}c.stroke()}
- for(i=0;i<COAST.length;i++){
-  var ring=COAST[i];c.beginPath();var started=false;
-  for(j=0;j<ring.length;j++){
-   p=vm.project(ring[j][1],ring[j][0]);
-   if(j){q=vm.project(ring[j-1][1],ring[j-1][0]);if(Math.abs(q[0]-p[0])>W/2){c.moveTo(p[0],p[1]);continue}}
-   if(started)c.lineTo(p[0],p[1]);else{c.moveTo(p[0],p[1]);started=true}}
-  c.closePath();c.fillStyle='rgba(28,48,72,.72)';c.fill();
-  c.strokeStyle='rgba(120,200,255,.42)';c.lineWidth=1;c.stroke()}
+ for(i=0;i<COAST.length;i++)
+  vecPoly(vm,COAST[i],1,0,'rgba(28,48,72,.72)','rgba(120,200,255,.42)',1);
  (sc.circles||[]).forEach(function(ci){
-  c.beginPath();
-  for(var b=0;b<=360;b+=3){var pt=destPoint(ci.lat,ci.lon,b,ci.rKm),qq=vm.project(pt[0],pt[1]);
-   b===0?c.moveTo(qq[0],qq[1]):c.lineTo(qq[0],qq[1])}
-  c.closePath();c.fillStyle=ci.fill||'rgba(56,232,255,.06)';c.fill();
-  c.strokeStyle=ci.color||'#38e8ff';c.lineWidth=ci.width||1.4;c.setLineDash(ci.dash||[]);c.stroke();c.setLineDash([])});
+  var pts=[];for(var b=0;b<=360;b+=3)pts.push(destPoint(ci.lat,ci.lon,b,ci.rKm));
+  vecPoly(vm,pts,0,1,ci.fill||'rgba(56,232,255,.06)',ci.color||'#38e8ff',ci.width||1.4,ci.dash)});
  (sc.tracks||[]).forEach(function(t){
   c.beginPath();var pen=false;
   for(var i=0;i<t.pts.length;i++){
