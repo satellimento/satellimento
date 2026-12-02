@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Satellimento · пролёты МКС, Тяньгун, Хаббл, Starlink · транзиты по Луне и Солнцу</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/unbounded/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/manrope/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono/index.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="starlayer"></div><div class="starlayer b"></div>
+<div class="progress" id="prog"></div>
+
+<div class="app">
+  <header class="topbar">
+    <button class="burger" id="burger" aria-label="Панель"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+    <div class="logo">
+      <div class="orb"><svg viewBox="0 0 48 48" fill="none">
+        <circle cx="24" cy="24" r="6.5" fill="#38e8ff" opacity=".9"/><circle cx="24" cy="24" r="6.5" fill="none" stroke="#8b7cff"/>
+        <g class="spin"><ellipse cx="24" cy="24" rx="20" ry="8" stroke="#38e8ff" stroke-width="1.2" opacity=".65" transform="rotate(-24 24 24)"/><circle cx="43" cy="19" r="2.4" fill="#ffb347"/></g>
+        <g class="spin" style="animation-duration:14s"><ellipse cx="24" cy="24" rx="16" ry="16" stroke="#8b7cff" stroke-width=".8" opacity=".35" stroke-dasharray="3 5"/></g>
+      </svg></div>
+      <div><b>SATELLIMENTO</b><small>пролёты · транзиты · небо</small></div>
+    </div>
+    <div class="tb-stats">
+      <span class="pill"><i class="dot warn" id="srcDot"></i><span id="srcTxt">инициализация…</span></span>
+      <span class="pill">Объектов: <b id="satCount">0</b></span>
+      <span class="pill">TLE: <b id="tleAge">—</b></span>
+      <span class="pill">Карта: <b id="mapEng">вектор</b></span>
+      <span class="pill">Точка: <b id="locTxt">—</b></span>
+    </div>
+    <div class="tb-right"><div class="clock"><span id="clockLocal">--:--:--</span><small id="clockUtc">UTC —</small></div></div>
+  </header>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="block"><h4>Локация наблюдения</h4>
+      <div class="panel">
+        <div class="field">
+          <label><span>Широта, °</span><input type="number" id="lat" step="0.0001" value="55.7522"></label>
+          <label><span>Долгота, °</span><input type="number" id="lon" step="0.0001" value="37.6156"></label>
+        </div>
+        <div class="field"><label><span>Высота, м</span><input type="number" id="alt" step="1" value="150"></label></div>
+        <div class="field" style="margin-bottom:0">
+          <button class="btn sm wide" id="geoBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8" opacity=".45"/></svg>Моё местоположение</button>
+          <button class="btn sm" id="pickBtn" title="Выбор точки кликом по карте"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.4"/></svg></button>
+        </div>
+        <div class="chips" id="presets"></div>
+      </div>
+    </div>
+
+    <div class="block"><h4>Карта</h4>
+      <div class="panel">
+        <span class="lbl">Движок (обе карты)</span>
+        <div class="chips" style="margin:0 0 10px" id="engChips">
+          <span class="chip on" data-eng="ymaps">Яндекс.Карты</span>
+          <span class="chip" data-eng="vec">Вектор (офлайн)</span>
+        </div>
+        <span class="lbl">API-ключ Яндекс.Карт</span>
+        <input type="text" id="ymKey" placeholder="необязательно, хранится локально" autocomplete="off">
+        <div style="display:flex;gap:7px;margin-top:9px">
+          <button class="btn sm wide" id="ymApply">Подключить Яндекс.Карты</button>
+          <button class="btn sm" id="ymDark" title="Тёмная тема">🌙</button>
+        </div>
+        <div class="hint" id="mapNote">Движок применяется сразу к основной карте и к карте транзитов. Если API недоступен — остаётся векторный движок, состояние сцены не теряется.</div>
+      </div>
+    </div>
+
+    <div class="block"><h4>Параметры расчёта</h4>
+      <div class="panel">
+        <span class="lbl">Радиус отображения траектории</span>
+        <div class="slider-row"><input type="range" id="radius" min="5" max="3000" step="5" value="400"><span class="val" id="radiusVal">400 км</span></div>
+        <span class="lbl" style="margin-top:14px">Мин. высота над горизонтом</span>
+        <div class="chips" id="elChips" style="margin:0"><span class="chip on" data-el="0">0°</span><span class="chip" data-el="10">10°</span><span class="chip" data-el="20">20°</span><span class="chip" data-el="30">30°</span><span class="chip" data-el="45">45°</span></div>
+        <span class="lbl" style="margin-top:14px">Горизонт прогноза пролётов</span>
+        <div class="chips" id="horChips" style="margin:0"><span class="chip" data-h="6">6 ч</span><span class="chip on" data-h="24">24 ч</span><span class="chip" data-h="72">3 сут</span><span class="chip" data-h="168">7 сут</span></div>
+        <button class="btn primary wide" id="calcBtn" style="margin-top:14px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-9-9"/><path d="M21 3v6h-6"/></svg><span id="calcTxt">Рассчитать пролёты</span></button>
+      </div>
+    </div>
+
+    <div class="block"><h4>Орбитальные объекты</h4>
+      <div class="panel">
+        <div class="sats" id="satList"></div>
+        <div style="display:flex;gap:7px;margin-top:11px">
+          <button class="btn sm wide" id="reloadBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v5h-5"/></svg>Обновить TLE</button>
+          <button class="btn sm" id="allBtn">Все</button>
+        </div>
+        <div class="hint" id="dataNote">Элементы орбит: CelesTrak (NORAD GP). До загрузки используются демо-элементы с текущей эпохой — сайт работает сразу.</div>
+      </div>
+    </div>
+
+    <div class="block"><h4>Небо</h4>
+      <div class="panel">
+        <div class="chips" style="margin:0">
+          <span class="chip on" data-sky="cons">Созвездия</span>
+          <span class="chip on" data-sky="mw">Млечный Путь</span>
+          <span class="chip on" data-sky="planets">Планеты</span>
+          <span class="chip on" data-sky="names">Имена звёзд</span>
+          <span class="chip" data-sky="grid">Сетка</span>
+        </div>
+        <div class="hint">~180 звёзд, ~55 созвездий с реальными IAU-очертаниями, Млечный Путь по галактическому экватору, планеты, Луна с корректной фазой и ориентацией, Солнце.</div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <nav class="tabs">
+      <div class="tab on" data-tab="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Карта</div>
+      <div class="tab" data-tab="sky"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/></svg>Небо</div>
+      <div class="tab" data-tab="passes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 17c4-9 14-9 18 0"/><circle cx="12" cy="9.5" r="1.8"/><path d="M3 21h18"/></svg>Пролёты <span class="cnt" id="passCnt">0</span></div>
+      <div class="tab" data-tab="transit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><path d="M2 12h3M19 12h3"/><circle cx="16" cy="9" r="1.3" fill="currentColor"/></svg>Транзиты</div>
+    </nav>
+    <div class="panels">
+      <section class="tp on" id="tp-map">
+        <div id="mapWrap">
+          <div id="mapHost"><div id="vmap"></div><div class="ymhost dark" id="ymap"></div></div>
+          <div class="mapov legend"><h5>Обозначения</h5><div id="legendList"></div>
+            <div class="li"><i style="background:repeating-linear-gradient(90deg,#38e8ff 0 4px,transparent 4px 8px)"></i>Радиус поиска</div>
+            <div class="li"><i style="background:rgba(255,255,255,.25)"></i>Терминатор (ночь)</div>
+            <div class="li"><i style="background:#ffb347"></i>Ось полосы транзита</div>
+          </div>
+          <div class="mapov telem" id="telem"></div>
+          <div class="maptools">
+            <button id="zin" title="Приблизить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+            <button id="zout" title="Отдалить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+            <button id="zhome" title="К точке наблюдения"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg></button>
+            <button id="zworld" title="Весь мир"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/></svg></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="tp" id="tp-sky">
+        <div class="skywrap">
+          <div class="skycard">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap">
+              <div>
+                <div style="font-family:var(--disp);font-size:12px;letter-spacing:.07em" id="skyTitle">НЕБО НАД ТОЧКОЙ</div>
+                <div style="font-size:11px;color:var(--tx3);font-family:var(--mono)" id="skySub">режим реального времени</div>
+              </div>
+              <div class="chips" style="margin:0" id="speedChips"><span class="chip" data-sp="1">1×</span><span class="chip on" data-sp="20">20×</span><span class="chip" data-sp="60">60×</span><span class="chip" data-sp="600">600×</span></div>
+            </div>
+            <canvas id="sky"></canvas>
+            <div class="skyctl">
+              <button class="btn sm" id="playBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span id="playTxt">Пуск</span></button>
+              <button class="btn sm" id="liveBtn" style="border-color:var(--cy);color:var(--cy)">Сейчас</button>
+              <input type="range" id="scrub" min="0" max="1000" value="0">
+              <span class="val" id="scrubT" style="min-width:86px">—</span>
+            </div>
+          </div>
+          <div class="skyinfo" id="skyInfo"><div class="empty" style="padding:40px 10px">Данные появятся после расчёта пролётов</div></div>
+        </div>
+      </section>
+
+      <section class="tp" id="tp-passes">
+        <div class="listwrap">
+          <div class="listhd">
+            <div><h3>Ближайшие пролёты</h3><p id="passesNote">Нажмите на карточку — траектория отобразится на карте и на небе.</p></div>
+            <div class="chips" id="filterChips"><span class="chip on" data-f="all">Все</span><span class="chip" data-f="visible">Только видимые</span><span class="chip" data-f="radius">В радиусе</span><span class="chip" data-f="high">Высота &gt; 30°</span></div>
+          </div>
+          <div id="passList"><div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="9"/><path d="M3 12c4-6 14-6 18 0"/></svg>Идёт расчёт…</div></div>
+        </div>
+      </section>
+
+      <section class="tp" id="tp-transit">
+        <div class="listwrap" style="max-width:1540px">
+          <div class="listhd">
+            <div><h3>Транзиты по Луне и Солнцу</h3>
+              <p>Луна — теория Мееуса (~20″) с нутацией, Солнце — ~0.01°, станция — SGP4. Ищем все сближения, включая касания и промахи. Для каждого события считаем ось полосы центрального транзита и её полуширину: у МКС это километры, поэтому смещение точки наблюдения решает всё.</p></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <select id="trDays" style="width:auto"><option value="7">7 суток</option><option value="14">14 суток</option><option value="30">30 суток</option></select>
+              <button class="btn primary sm" id="trCalc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Рассчитать</button>
+              <button class="btn sm" id="trCopy">Копировать</button>
+            </div>
+          </div>
+          <div id="trProgress" style="display:none;margin-bottom:14px">
+            <div style="height:4px;border-radius:9px;background:rgba(255,255,255,.07);overflow:hidden"><i id="trBar" style="display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--vi))"></i></div>
+            <div style="font-family:var(--mono);font-size:11px;color:var(--tx2);margin-top:7px" id="trStatus">…</div>
+          </div>
+          <div class="transit-wrap">
+            <div style="display:grid;gap:16px">
+              <div class="tcol"><h4><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#cfe0ff" stroke-width="1.7"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>По Луне <span class="badge" id="moonCnt">0</span></h4>
+                <div id="moonList"><div class="empty" style="padding:26px 10px">Запустите расчёт</div></div></div>
+              <div class="tcol"><h4><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffb347" stroke-width="1.7"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke-linecap="round"/></svg>По Солнцу <span class="badge" id="sunCnt">0</span></h4>
+                <div id="sunList"><div class="empty" style="padding:26px 10px">Запустите расчёт</div></div></div>
+            </div>
+            <div style="display:grid;gap:16px">
+              <div class="cucard">
+                <div id="cuInfo" style="font-size:11.5px;color:var(--tx2);line-height:1.6;margin-bottom:8px">Выберите транзит в списке слева</div>
+                <canvas id="closeup"></canvas>
+                <canvas id="cuCurve"></canvas>
+                <div class="skyctl" style="justify-content:center">
+                  <button class="btn sm" id="cuPlay" aria-label="Пуск/пауза">⏸</button>
+                  <input type="range" id="cuScrub" min="0" max="10000" value="0" aria-label="Положение во времени">
+                  <span class="val" id="cuTime" style="min-width:96px">—</span>
+                </div>
+                <div class="chips" id="cuSpeed" style="justify-content:center">
+                  <span class="chip" data-cs="0.05">0.05×</span><span class="chip" data-cs="0.1">0.1×</span><span class="chip" data-cs="0.25">0.25×</span><span class="chip on" data-cs="1">1×</span>
+                </div>
+              </div>
+              <div class="tcol"><h4>Карта в момент транзита
+                <span class="chips" style="margin:0 0 0 auto" id="trEngChips">
+                  <span class="chip on" data-eng="ymaps">Яндекс</span><span class="chip" data-eng="vec">Вектор</span>
+                </span></h4>
+                <div id="trDetail" style="font-size:11.5px;color:var(--tx2);line-height:1.75;margin-bottom:6px"></div>
+                <div class="trmap" id="tmapWrap"><div class="vmini" id="tmap"><div id="tmapVec" style="position:absolute;inset:0"></div><div class="ymhost dark" id="tmapYm" style="position:absolute;inset:0"></div></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<div class="loader" id="loader">
+  <div>
+    <div class="lorb"><svg viewBox="0 0 120 120" fill="none">
+      <g class="r1"><ellipse cx="60" cy="60" rx="52" ry="20" stroke="#38e8ff" stroke-width="1.4" opacity=".8"/><circle cx="112" cy="60" r="4" fill="#ffb347"/></g>
+      <g class="r2"><ellipse cx="60" cy="60" rx="34" ry="34" stroke="#8b7cff" stroke-width="1.2" opacity=".7" stroke-dasharray="4 6"/><circle cx="60" cy="26" r="3.4" fill="#38e8ff"/></g>
+      <circle cx="60" cy="60" r="13" fill="#0d1424" stroke="#38e8ff" stroke-width="1.4"/><circle cx="60" cy="60" r="6" fill="#38e8ff" opacity=".55"/>
+    </svg></div>
+    <p id="loadTxt">Инициализация…</p>
+    <div class="lbar"><i id="loadBar"></i></div>
+    <div class="lerr" id="loadErr"></div>
+    <button class="btn sm lskip" id="skipLoad">Войти в интерфейс</button>
+  </div>
+</div>
+
+<!-- BOOTSTRAP: работает даже если основной скрипт упал. Оставлен inline намеренно. -->
+<script>
+window.__t0=Date.now();
+(function(){
+  function showErr(m){
+    var el=document.getElementById('loadErr');if(!el)return;
+    el.style.display='block';el.textContent=(el.textContent?el.textContent+'\n':'')+m;
+    var b=document.getElementById('skipLoad');if(b)b.style.display='block';
+  }
+  function hide(){var l=document.getElementById('loader');if(l&&!l.classList.contains('off')){l.classList.add('off');
+    setTimeout(function(){l.style.display='none'},600)}}
+  window.__hideLoader=hide;window.__showErr=showErr;
+  window.addEventListener('error',function(e){
+    showErr('Ошибка скрипта: '+(e.message||'неизвестно')+' (строка '+(e.lineno||'?')+', позиция '+(e.colno||'?')+')');
+    if(Date.now()-window.__t0>1500)hide();
+  });
+  window.addEventListener('unhandledrejection',function(e){
+    showErr('Необработанное обещание: '+((e.reason&&e.reason.message)||e.reason||'—'));
+  });
+  setTimeout(function(){
+    var l=document.getElementById('loader');
+    if(l&&!l.classList.contains('off')){showErr('Инициализация заняла больше 12 секунд. Интерфейс открыт — данные подгрузятся в фоне.');hide()}
+  },12000);
+  document.getElementById('skipLoad').onclick=hide;
+})();
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
