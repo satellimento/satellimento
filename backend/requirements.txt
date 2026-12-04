@@ -1,6 +1,10 @@
-fastapi>=0.165
+fastapi==0.165.0
 uvicorn[standard]>=0.30
-skyfield>=1.55
-sgp4>=2.27
-numpy>=2.0
-httpx>=0.27
+# transits.py подменяет приватное поле t._nutation_angles_radians,
+# поэтому minor-версия skyfield закреплена жёстко: при обновлении перепроверить
+skyfield>=1.55,<1.56
+jplephem==2.24
+sgp4==2.27
+numpy==2.5.5
+httpx==0.29.0
+pytest==9.2.0
