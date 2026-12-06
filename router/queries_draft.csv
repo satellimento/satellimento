@@ -1,0 +1,61 @@
+query,level,expected_function,notes
+Когда следующий пролёт МКС?,1,next_pass,
+Когда МКС пролетит над моим городом?,1,next_pass,
+Покажи МКС на карте,1,focus_satellite,
+Найди МКС на карте,1,focus_satellite,
+Включи терминатор,1,toggle_terminator,
+Покажи границу дня и ночи,1,toggle_terminator,
+Следить за спутником,1,follow_satellite,
+Увеличить карту,1,zoom_in,
+Уменьшить карту,1,zoom_out,
+Вернуть карту в исходное положение,1,reset_view,иконка дом
+Переключить глобус,1,toggle_globe,иконка глобус
+Показать радиус поиска,1,toggle_search_radius,
+Показать ось полосы транзита,1,toggle_transit_axis,
+Выбрать Тяньгун,1,select_tiangong,
+Выбрать Хаббл,1,select_hubble,
+Когда мкс над головой будет,2,next_pass,разговорный
+када мкс пролетит,2,next_pass,опечатка
+скажи когда увижу станцию,2,next_pass,
+где сейчас станция,2,focus_satellite,
+покажи где мкс,2,focus_satellite,
+хочу следить за мкс,2,follow_satellite,
+пусть карта едет за спутником,2,follow_satellite,
+где тут ось полосы транзита,2,toggle_transit_axis,
+где ночь на карте,2,toggle_terminator,
+приблизь карту,2,zoom_in,
+поближе,2,zoom_in,
+отдали,2,zoom_out,
+всё на карте слишком мелко,2,zoom_in,
+верни как было,2,reset_view,
+покажи круглую землю,2,toggle_globe,
+круг вокруг моего места,2,toggle_search_radius,
+показать китайскую станцию,2,select_tiangong,
+покажи телескоп,2,select_hubble,
+Покажи Тяньгун и Хаббл,3,select_tiangong|select_hubble,составной: уточнить разметку
+МКС и Хаббл вместе,3,focus_satellite|select_hubble,составной: уточнить разметку
+Увеличь и следи за МКС,3,zoom_in|follow_satellite,составной
+Покажи ночь и ось транзита,3,toggle_terminator|toggle_transit_axis,составной
+Покажи спутник,3,focus_satellite,неоднозначно: какой спутник
+Когда пролёт,3,next_pass,нет объекта: по умолчанию МКС?
+Что-нибудь про транзиты,3,toggle_transit_axis,расплывчато
+Когда ближайшее затмение?,4,not_implemented,
+Сколько космонавтов на МКС?,4,not_implemented,
+Покажи Starlink,4,not_implemented,если спутника нет на сайте
+Когда пролетит Союз?,4,not_implemented,
+Покажи Луну на карте,4,not_implemented,сверить с сайтом
+Скачай данные TLE,4,not_implemented,
+Отправь пролёт мне на почту,4,not_implemented,
+Покажи погоду облачность,4,not_implemented,
+Как высоко летит Хаббл?,4,not_implemented,сверить: возможно есть в карточке
+Включи тёмную тему,4,not_implemented,сверить с сайтом
+Какая погода?,5,not_implemented,
+Купить билет на самолёт,5,not_implemented,
+Как приготовить борщ?,5,not_implemented,
+Расскажи анекдот,5,not_implemented,
+Курс доллара,5,not_implemented,
+Привет,5,not_implemented,
+Напиши код на Python,5,not_implemented,
+Кто президент?,5,not_implemented,
+asdfgh,5,not_implemented,мусор
+,5,not_implemented,пустая строка
