@@ -1,0 +1,25 @@
+/* Окно-помощник. Префикс sa- чтобы не пересекаться со style.css */
+.tb-right{display:flex;align-items:center;gap:12px}
+.sa-fab{padding:7px 14px;border-radius:999px;white-space:nowrap;
+  border:1px solid var(--cy);background:rgba(56,232,255,.08);color:var(--cy);font:600 11px var(--body);
+  letter-spacing:.03em;cursor:pointer}
+.sa-fab:hover{background:rgba(56,232,255,.18);box-shadow:var(--glow)}
+.sa-fab.sa-float{position:fixed;right:18px;bottom:18px;z-index:900}
+.sa-box{position:fixed;right:18px;top:68px;z-index:900;width:min(340px,calc(100vw - 36px));
+  height:min(420px,calc(100vh - 90px));display:flex;flex-direction:column;border:1px solid var(--line);
+  border-radius:14px;background:var(--panel);backdrop-filter:blur(14px);color:var(--tx);font-family:var(--body);overflow:hidden}
+.sa-box[hidden]{display:none}
+.sa-head{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;
+  border-bottom:1px solid var(--line);font:600 11px var(--disp);letter-spacing:.07em;text-transform:uppercase}
+.sa-x{background:none;border:0;color:var(--tx);font-size:20px;cursor:pointer;line-height:1}
+.sa-log{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.sa-msg{max-width:88%;padding:8px 11px;border-radius:11px;font-size:13px;line-height:1.45}
+.sa-msg.bot{align-self:flex-start;background:var(--card);border:1px solid var(--line)}
+.sa-msg.me{align-self:flex-end;background:rgba(56,232,255,.14)}
+.sa-link{background:none;border:0;padding:0;color:var(--cy);font:inherit;text-align:left;cursor:pointer;text-decoration:underline}
+.sa-form{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line)}
+.sa-form input{flex:1;min-width:0;padding:8px 10px;border-radius:9px;border:1px solid var(--line);
+  background:rgba(0,0,0,.25);color:var(--tx);font:13px var(--body)}
+.sa-form button{padding:0 14px;border-radius:9px;border:1px solid var(--cy);background:none;color:var(--cy);cursor:pointer}
+.sa-hl{outline:2px solid var(--am)!important;outline-offset:3px;border-radius:8px;animation:sa-pulse 1s ease-in-out 3}
+@keyframes sa-pulse{50%{outline-color:transparent}}
