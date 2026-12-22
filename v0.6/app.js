@@ -682,7 +682,6 @@
     const e   = planet.e[0] + planet.e[1] * d;
     const M   = wrap360(planet.M[0] + planet.M[1] * d) * DEG;
 
-    // Решение уравнения Кеплера методом Ньютона
     let E = M + (e * RAD) * Math.sin(M) * (1 + e * Math.cos(M));
     for (let k = 0; k < 8; k++) {
       const dE = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
@@ -885,7 +884,6 @@
       const illumination    = (1 + Math.cos(angularDistance)) / 2;
       const phaseAngle      = Math.PI - angularDistance;
 
-      // Опорные направления: полюс мира и направление на Солнце
       const pole   = starEnu(269.99, 66.54, date, observer);
       const sunDir = enu(sunLook.az, sunLook.el);
 
@@ -1020,9 +1018,12 @@
     $('#ymKey').value = localStorage.getItem('orbita_ymkey') || '';
   } catch (e) {}
 
-  $('#presets').innerHTML = PRESETS.map((p, i) =>
-    '<span class="chip' + (i === 0 ? ' on' : '') + '" data-i="' + i + '">' + p[0] + '</span>'
-  ).join('');
+  const presetsEl = $('#presets');
+  if (presetsEl) {
+    presetsEl.innerHTML = PRESETS.map((p, i) =>
+      '<span class="chip' + (i === 0 ? ' on' : '') + '" data-i="' + i + '">' + p[0] + '</span>'
+    ).join('');
+  }
 
 
   const scene = {
@@ -1037,8 +1038,8 @@
     scene.rev++;
   }
 
-  /* Упрощённые контуры береговых линий (до загрузки точных). */
-  const COAST = [
+  /* Базовые контуры береговых линий: объявлены через let для возможности обновления */
+  let COAST = [
     "-168,66 -160,71 -140,70 -125,70 -110,68 -95,68 -85,70 -75,68 -65,60 -55,52 -65,45 -70,42 -75,35 -81,26 -84,30 -90,29 -97,26 -105,22 -114,30 -120,34 -124,42 -124,49 -132,55 -145,60 -155,58 -165,62",
     "-81,-4 -78,2 -72,11 -62,10 -52,5 -44,-3 -38,-6 -35,-9 -39,-15 -45,-23 -48,-28 -53,-34 -58,-38 -62,-42 -65,-47 -68,-52 -72,-54 -74,-48 -73,-42 -71,-33 -70,-22 -72,-15 -77,-8",
     "-45,60 -42,64 -38,68 -30,70 -22,72 -20,76 -25,80 -35,83 -50,82 -58,78 -55,72 -50,66",
@@ -1057,6 +1058,8 @@
   }));
 
   function VecMap(host) {
+    if (!host) return null;
+
     const self = {
       host,
       cv: null,
@@ -1081,7 +1084,7 @@
     self.mk.style.cssText = 'position:absolute;inset:0;pointer-events:none';
     host.appendChild(self.mk);
 
-        self.ctx = self.cv.getContext('2d');
+    self.ctx = self.cv.getContext('2d');
     const cv = self.cv;
 
     /* ---------- управление указателем ---------- */
@@ -1257,7 +1260,7 @@
   /* ---------- отрисовка векторной карты ---------- */
 
   function vecDraw(vm, sc) {
-    if (!vm.w || !vm.ctx) return;
+    if (!vm || !vm.w || !vm.ctx) return;
 
     const c = vm.ctx;
     const W = vm.w;
@@ -1273,7 +1276,7 @@
     c.fillRect(0, 0, W, H);
 
     /* --- ночная область --- */
-    if (sc.night) {
+    if (sc && sc.night) {
       c.beginPath();
       let first = true;
 
@@ -1351,6 +1354,8 @@
       c.lineWidth = 1;
       c.stroke();
     }
+
+    if (!sc) return;
 
     /* --- круги (зоны видимости, радиус наблюдателя) --- */
     (sc.circles || []).forEach(circle => {
@@ -1486,6 +1491,7 @@
       onClick: null,
 
       init(center, zoom) {
+        if (!this.el) return;
         if (this.ok && this.map) {
           try { this.map.container.fitToViewport(); } catch (e) {}
           return;
@@ -1522,7 +1528,7 @@
       },
 
       applyDark() {
-        this.el.classList.toggle('dark', YM_DARK);
+        if (this.el) this.el.classList.toggle('dark', YM_DARK);
       },
 
       view(lat, lon, zoom) {
@@ -1800,7 +1806,7 @@
       else if (VM) VM.fit(points);
     },
 
-        zoomBy(delta) {
+    zoomBy(delta) {
       if (this.engine === 'ymaps' && YM_MAIN.ok) YM_MAIN.zoomBy(delta);
       else if (VM) VM.zoomBy(delta);
     },
@@ -1830,8 +1836,10 @@
 
     init() {
       if (!T_VEC) T_VEC = VecMap($('#tmapVec'));
-      T_VEC.view(25, 10, 2);
-      T_VEC.scene = { tracks: [], circles: [], markers: [], night: null, rev: 0 };
+      if (T_VEC) {
+        T_VEC.view(25, 10, 2);
+        T_VEC.scene = { tracks: [], circles: [], markers: [], night: null, rev: 0 };
+      }
     },
 
     setScene(sc) {
@@ -2040,7 +2048,7 @@
     "dCrt 169.8352 -14.7785 3.56 1.11|eCrt 171.1532 -10.8590 4.83 1.55|zCrt 176.1907 -18.3507 4.71 0.98|" +
     "aCrv 182.1034 -24.7289 4.02 0.33|bCrv 188.5968 -23.3968 2.65 0.89|gCrv 183.9515 -17.5419 2.58 -0.11|" +
     "dCrv 187.4661 -16.5154 2.94 -0.05|eCrv 182.5311 -22.6198 3.02 1.33|" +
-        "aLib 222.7196 -16.0418 2.75 0.15|bLib 229.2519 -9.3829 2.61 -0.11|gLib 233.8815 -14.7895 3.91 1.01|" +
+    "aLib 222.7196 -16.0418 2.75 0.15|bLib 229.2519 -9.3829 2.61 -0.11|gLib 233.8815 -14.7895 3.91 1.01|" +
     "sLib 226.0176 -25.2820 3.29 1.70|uLib 234.2560 -28.1350 3.60 1.37|tLib 234.6641 -29.7778 3.66 -0.17|" +
     "thLib 238.4564 -16.7296 4.13 1.02|" +
     "aLup 220.4823 -47.3882 2.30 -0.20|bLup 224.7904 -43.1340 2.68 -0.22|gLup 233.7852 -41.1668 2.80 -0.22|" +
@@ -2538,7 +2546,6 @@
 
         if (out.length < 200) throw new Error('слишком мало записей');
 
-        // Часовые углы иногда в градусах — приводим к градусам
         if (maxRa <= 24.001) {
           out.forEach(star => { star[0] = wrap360(star[0] * 15); });
         }
@@ -2580,7 +2587,7 @@
       });
   }
 
-    /* Моря (лат, lon, радиус в градусах) */
+  /* Моря (лат, lon, радиус в градусах) */
   const LUNAR_MARIA = [
     [32.8, -15.6, 16], [28.0, 17.5, 11], [8.5, 31.4, 13], [-7.8, 51.3, 11], [-15.2, 35.5, 7],
     [17.0, 59.1, 8], [-21.3, -16.6, 10], [-24.3, -38.1, 7], [18.4, -57.4, 20], [56.0, -1.4, 8],
@@ -2769,6 +2776,7 @@
   const skyCtx = skyCanvas ? skyCanvas.getContext('2d') : null;
 
   function fitCanvas(cv) {
+    if (!cv) return { w: 0, h: 0, dpr: 1 };
     const rect = cv.getBoundingClientRect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (!rect.width || !rect.height) return { w: 0, h: 0, dpr };
@@ -3108,7 +3116,8 @@
 
             skyCtx.fillStyle = PLANETS[i].c;
             skyCtx.shadowColor = PLANETS[i].c;
-            skyCtx.shadowBlur = 10;
+            skyCtx.shadowBlur
+                        skyCtx.shadowBlur = 10;
             skyCtx.beginPath();
             skyCtx.arc(q[0], q[1], psz, 0, 7);
             skyCtx.fill();
@@ -3771,7 +3780,7 @@
   }
 
   /** Точка оси «спутник—светило» на поверхности Земли. */
-    function centralAxisPoint(rec, date, bodyFn) {
+  function centralAxisPoint(rec, date, bodyFn) {
     const S = satelliteEcf(rec, date);
     if (!S) return null;
 
@@ -4870,7 +4879,7 @@
       '" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
 
-    function renderPasses() {
+  function renderPasses() {
     const list = $('#passList');
     if (!list) return;
 
@@ -5487,14 +5496,14 @@
       TMAP.init();
       MAP.setClick(onMapClick);
 
-      VM.view(STATE.obs.lat, STATE.obs.lon, 3.4);
-      T_VEC.view(25, 10, 2);
+      if (VM) VM.view(STATE.obs.lat, STATE.obs.lon, 3.4);
+      if (T_VEC) T_VEC.view(25, 10, 2);
 
       scene.night = nightInfo(new Date());
-      T_VEC.scene = { tracks: [], circles: [], markers: [], night: null, rev: 0 };
+      if (T_VEC) T_VEC.scene = { tracks: [], circles: [], markers: [], night: null, rev: 0 };
 
-      VM.draw();
-      T_VEC.draw();
+      if (VM) VM.draw();
+      if (T_VEC) T_VEC.draw();
 
       renderScene();
       drawSky();
