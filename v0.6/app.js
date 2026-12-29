@@ -1103,8 +1103,8 @@
       if (Math.abs(dx) + Math.abs(dy) > 4) self.moved = true;
 
       const scale = self.scale();
-      self.center.lon = self.drag.lon - dx / scale / RAD;
-      self.center.lat = self.invMercY(self.mercY(self.drag.lat) - dy / scale);
+      self.center.lon = self.drag.lon - (dx / scale) * RAD;
+      self.center.lat = self.invMercY(self.mercY(self.drag.lat) + dy / scale);
       self.center.lon = ((self.center.lon + 540) % 360) - 180;
       self.queue();
     });
@@ -1256,6 +1256,74 @@
     self.resize();
     return self;
   }
+  function wrapDeg(d) {
+  d = (d + 180) % 360;
+  if (d < 0) d += 360;
+  return d - 180;
+}
+
+function vecRing(vm, ring, latI, lonI) {
+  const s = vm.scale() * DEG;
+  const xs = [], ys = [];
+  let mn = 1e9, mx = -1e9, deg = 0, prev = 0, latSum = 0, x0 = 0;
+
+  for (let j = 0; j < ring.length; j++) {
+    const lat = +ring[j][latI];
+    const lon = +ring[j][lonI];
+    if (!j) x0 = vm.project(lat, lon)[0];
+    else deg += wrapDeg(lon - prev);
+    prev = lon;
+    const x = x0 + deg * s;
+    xs.push(x);
+    ys.push(vm.project(lat, 0)[1]);
+    latSum += lat;
+    if (x < mn) mn = x;
+    if (x > mx) mx = x;
+  }
+  const net = ring.length ? deg + wrapDeg(+ring[0][lonI] - prev) : 0;
+  return { xs, ys, mn, mx, wrap: Math.abs(net) > 180, south: latSum < 0 };
+}
+
+function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
+  const r = vecRing(vm, ring, latI, lonI);
+  const n = r.xs.length;
+  if (n < 2) return;
+
+  const c = vm.ctx;
+  const ww = 2 * Math.PI * vm.scale();
+  const py = r.wrap ? vm.project(r.south ? -90 : 90, 0)[1] : 0;
+  const k0 = Math.ceil(-r.mx / ww);
+  const k1 = Math.floor((vm.w - r.mn) / ww);
+
+  for (let k = k0; k <= k1; k++) {
+    const o = k * ww;
+    c.beginPath();
+    c.moveTo(r.xs[0] + o, r.ys[0]);
+    for (let j = 1; j < n; j++) c.lineTo(r.xs[j] + o, r.ys[j]);
+    if (r.wrap) {
+      c.lineTo(r.xs[n - 1] + o, py);
+      c.lineTo(r.xs[0] + o, py);
+    }
+    c.closePath();
+
+    if (fill) {
+      c.fillStyle = fill;
+      c.fill();
+    }
+    if (stroke) {
+      if (r.wrap) {
+        c.beginPath();
+        c.moveTo(r.xs[0] + o, r.ys[0]);
+        for (let j = 1; j < n; j++) c.lineTo(r.xs[j] + o, r.ys[j]);
+      }
+      c.strokeStyle = stroke;
+      c.lineWidth = lw || 1;
+      c.setLineDash(dash || []);
+      c.stroke();
+      c.setLineDash([]);
+    }
+  }
+}
 
   /* ---------- отрисовка векторной карты ---------- */
 
@@ -1328,54 +1396,24 @@
 
     /* --- контуры береговой линии --- */
     for (i = 0; i < COAST.length; i++) {
-      const ring = COAST[i];
-      c.beginPath();
-      let started = false;
-
-      for (j = 0; j < ring.length; j++) {
-        p = vm.project(ring[j][1], ring[j][0]);
-
-        if (j) {
-          q = vm.project(ring[j - 1][1], ring[j - 1][0]);
-          if (Math.abs(q[0] - p[0]) > W / 2) {
-            c.moveTo(p[0], p[1]);
-            continue;
-          }
-        }
-
-        if (started) c.lineTo(p[0], p[1]);
-        else { c.moveTo(p[0], p[1]); started = true; }
-      }
-
-      c.closePath();
-      c.fillStyle = 'rgba(28,48,72,.72)';
-      c.fill();
-      c.strokeStyle = 'rgba(120,200,255,.42)';
-      c.lineWidth = 1;
-      c.stroke();
+      vecPoly(vm, COAST[i], 1, 0, 'rgba(28,48,72,.72)', 'rgba(120,200,255,.42)', 1);
     }
 
     if (!sc) return;
 
     /* --- круги (зоны видимости, радиус наблюдателя) --- */
     (sc.circles || []).forEach(circle => {
-      c.beginPath();
-
+      const pts = [];
       for (let bearing = 0; bearing <= 360; bearing += 3) {
-        const point = destinationPoint(circle.lat, circle.lon, bearing, circle.rKm);
-        const projected = vm.project(point[0], point[1]);
-        bearing === 0 ? c.moveTo(projected[0], projected[1])
-                      : c.lineTo(projected[0], projected[1]);
+        pts.push(destinationPoint(circle.lat, circle.lon, bearing, circle.rKm));
       }
-
-      c.closePath();
-      c.fillStyle = circle.fill || 'rgba(56,232,255,.06)';
-      c.fill();
-      c.strokeStyle = circle.color || '#38e8ff';
-      c.lineWidth = circle.width || 1.4;
-      c.setLineDash(circle.dash || []);
-      c.stroke();
-      c.setLineDash([]);
+      vecPoly(
+        vm, pts, 0, 1,
+        circle.fill || 'rgba(56,232,255,.06)',
+        circle.color || '#38e8ff',
+        circle.width || 1.4,
+        circle.dash
+      );
     });
 
     /* --- треки --- */
