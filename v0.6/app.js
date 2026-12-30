@@ -34,8 +34,8 @@
   const GM_SUN  = 1.32712440018e11;
   const GM_MOON = 4902.800;
 
-  const KM_PER_DEG = 111.195;         // километров в одном градусе дуги
-  const MS_PER_HOUR = 36e5;           // миллисекунд в часе
+  const KM_PER_DEG  = 111.195; // километров в одном градусе дуги
+  const MS_PER_HOUR = 36e5;    // миллисекунд в часе
 
   function clamp(value, min, max) {
     return value < min ? min : (value > max ? max : value);
@@ -73,7 +73,6 @@
     return ((angle % 360) + 360) % 360;
   }
 
-
   const fmt = {
     d:    new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short' }),
     dw:   new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: '2-digit', month: 'long' }),
@@ -110,7 +109,6 @@
   function azimuthName(angle) {
     return AZIMUTH_NAMES[Math.round(wrap360(angle) / 22.5) % 16];
   }
-
 
   window.toast = function (message, type) {
     const host = $('#toasts');
@@ -182,8 +180,6 @@
     if (current.length) segments.push(current);
     return segments;
   }
-
-
   const CATALOG = [
     { key: 'iss',     name: 'МКС',         full: 'Международная космическая станция', cat: 25544, color: '#38e8ff', mag: -1.3, size: 109, station: true },
     { key: 'css',     name: 'Тяньгун',     full: 'Китайская космическая станция',    cat: 48274, color: '#ff6b6b', mag: 0.4,  size: 36,  station: true },
@@ -520,8 +516,6 @@
         : '—';
     }
   }
-
-
   function julianDate(date) {
     return date.getTime() / 864e5 + 2440587.5;
   }
@@ -604,7 +598,7 @@
     [2, 0, 0, -3, -1800],  [0, 0, 1, 3, -1750]
   ];
 
-  function moonEcef(date) {
+  function moonEcefELP(date) {
     const T = (julianDate(date) - 2451545) / 36525;
     const gst = satellite.gstime(date);
     const nut = nutation(T);
@@ -662,6 +656,28 @@
     };
   }
 
+  /* обёртка Луны через astronomy-engine (геоцентрическая EQJ → EQD → ECF). */
+  function moonEcef(date) {
+    if (window.Astronomy) {
+      try {
+        const vec = Astronomy.GeoMoon(date);           // EQJ, км
+        const rot = Astronomy.Rotation_EQJ_EQD(date);  // J2000 → равноденствие даты
+        const eqd = Astronomy.RotateVector(rot, vec);
+        const ecf = satellite.eciToEcf(
+          { x: eqd.x, y: eqd.y, z: eqd.z },
+          satellite.gstime(date)
+        );
+        const dist = Math.hypot(ecf.x, ecf.y, ecf.z);
+        return {
+          ecf,
+          distKm: dist,
+          radiusDeg: Math.asin(MOON_R / dist) * RAD
+        };
+      } catch (e) { /* fallthrough на ELP */ }
+    }
+    return moonEcefELP(date);
+  }
+
   const PLANETS = [
     { ru: 'Меркурий', c: '#c9c2b8', N: [48.3313, 3.24587e-5],  i: 7.0047, w: [29.1241, 1.01444e-5],  a: 0.387098, e: [0.205635, 5.59e-10],  M: [168.6562, 4.0923344368], mag: -0.4 },
     { ru: 'Венера',   c: '#ffe9b8', N: [76.6799, 2.4659e-5],   i: 3.3946, w: [54.891, 1.38374e-5],   a: 0.72333,  e: [0.006773, -1.302e-9], M: [48.0052, 1.6021302244],  mag: -4.4 },
@@ -670,7 +686,7 @@
     { ru: 'Сатурн',   c: '#f5e6b8', N: [113.6634, 2.3898e-5],  i: 2.4886, w: [339.3939, 2.97661e-5], a: 9.55475,  e: [0.055546, -9.499e-9], M: [316.967, 0.0334442282],  mag: 0.8 }
   ];
 
-  function planetEcef(planet, date) {
+  function planetEcefKepler(planet, date) {
     const d = julianDate(date) - 2451543.5;
     const gst = satellite.gstime(date);
     const T = (julianDate(date) - 2451545) / 36525;
@@ -716,6 +732,28 @@
     }, gst);
   }
 
+  /* обёртка планет через astronomy-engine (EQJ → EQD → ECF). */
+  function planetEcef(planet, date) {
+    if (window.Astronomy) {
+      try {
+        const NAMES = {
+          'Меркурий': 'Mercury', 'Венера': 'Venus', 'Марс': 'Mars',
+          'Юпитер': 'Jupiter', 'Сатурн': 'Saturn'
+        };
+        const body = NAMES[planet.ru];
+        if (body) {
+          const j2000 = Astronomy.GeoVector(body, date, true);
+          const rot   = Astronomy.Rotation_EQJ_EQD(date);
+          const equ   = Astronomy.RotateVector(rot, j2000);
+          return satellite.eciToEcf(
+            { x: equ.x * AU, y: equ.y * AU, z: equ.z * AU },
+            satellite.gstime(date)
+          );
+        }
+      } catch (e) { /* fallthrough на Кеплер */ }
+    }
+    return planetEcefKepler(planet, date);
+  }
 
   function ecefFromGeodetic(latRad, lonRad, altitudeKm) {
     const flattening = 1 / 298.257223563;
@@ -922,8 +960,6 @@
     const altAz = starAltAz(ra, dec, lst, observer.lat);
     return enu(altAz.az, altAz.alt);
   }
-
-
   const STATE = {
     obs: {
       lat: 55.7522,
@@ -1024,7 +1060,6 @@
       '<span class="chip' + (i === 0 ? ' on' : '') + '" data-i="' + i + '">' + p[0] + '</span>'
     ).join('');
   }
-
 
   const scene = {
     tracks: [],
@@ -1256,74 +1291,75 @@
     self.resize();
     return self;
   }
+
   function wrapDeg(d) {
-  d = (d + 180) % 360;
-  if (d < 0) d += 360;
-  return d - 180;
-}
-
-function vecRing(vm, ring, latI, lonI) {
-  const s = vm.scale() * DEG;
-  const xs = [], ys = [];
-  let mn = 1e9, mx = -1e9, deg = 0, prev = 0, latSum = 0, x0 = 0;
-
-  for (let j = 0; j < ring.length; j++) {
-    const lat = +ring[j][latI];
-    const lon = +ring[j][lonI];
-    if (!j) x0 = vm.project(lat, lon)[0];
-    else deg += wrapDeg(lon - prev);
-    prev = lon;
-    const x = x0 + deg * s;
-    xs.push(x);
-    ys.push(vm.project(lat, 0)[1]);
-    latSum += lat;
-    if (x < mn) mn = x;
-    if (x > mx) mx = x;
+    d = (d + 180) % 360;
+    if (d < 0) d += 360;
+    return d - 180;
   }
-  const net = ring.length ? deg + wrapDeg(+ring[0][lonI] - prev) : 0;
-  return { xs, ys, mn, mx, wrap: Math.abs(net) > 180, south: latSum < 0 };
-}
 
-function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
-  const r = vecRing(vm, ring, latI, lonI);
-  const n = r.xs.length;
-  if (n < 2) return;
+  function vecRing(vm, ring, latI, lonI) {
+    const s = vm.scale() * DEG;
+    const xs = [], ys = [];
+    let mn = 1e9, mx = -1e9, deg = 0, prev = 0, latSum = 0, x0 = 0;
 
-  const c = vm.ctx;
-  const ww = 2 * Math.PI * vm.scale();
-  const py = r.wrap ? vm.project(r.south ? -90 : 90, 0)[1] : 0;
-  const k0 = Math.ceil(-r.mx / ww);
-  const k1 = Math.floor((vm.w - r.mn) / ww);
-
-  for (let k = k0; k <= k1; k++) {
-    const o = k * ww;
-    c.beginPath();
-    c.moveTo(r.xs[0] + o, r.ys[0]);
-    for (let j = 1; j < n; j++) c.lineTo(r.xs[j] + o, r.ys[j]);
-    if (r.wrap) {
-      c.lineTo(r.xs[n - 1] + o, py);
-      c.lineTo(r.xs[0] + o, py);
+    for (let j = 0; j < ring.length; j++) {
+      const lat = +ring[j][latI];
+      const lon = +ring[j][lonI];
+      if (!j) x0 = vm.project(lat, lon)[0];
+      else deg += wrapDeg(lon - prev);
+      prev = lon;
+      const x = x0 + deg * s;
+      xs.push(x);
+      ys.push(vm.project(lat, 0)[1]);
+      latSum += lat;
+      if (x < mn) mn = x;
+      if (x > mx) mx = x;
     }
-    c.closePath();
+    const net = ring.length ? deg + wrapDeg(+ring[0][lonI] - prev) : 0;
+    return { xs, ys, mn, mx, wrap: Math.abs(net) > 180, south: latSum < 0 };
+  }
 
-    if (fill) {
-      c.fillStyle = fill;
-      c.fill();
-    }
-    if (stroke) {
+  function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
+    const r = vecRing(vm, ring, latI, lonI);
+    const n = r.xs.length;
+    if (n < 2) return;
+
+    const c = vm.ctx;
+    const ww = 2 * Math.PI * vm.scale();
+    const py = r.wrap ? vm.project(r.south ? -90 : 90, 0)[1] : 0;
+    const k0 = Math.ceil(-r.mx / ww);
+    const k1 = Math.floor((vm.w - r.mn) / ww);
+
+    for (let k = k0; k <= k1; k++) {
+      const o = k * ww;
+      c.beginPath();
+      c.moveTo(r.xs[0] + o, r.ys[0]);
+      for (let j = 1; j < n; j++) c.lineTo(r.xs[j] + o, r.ys[j]);
       if (r.wrap) {
-        c.beginPath();
-        c.moveTo(r.xs[0] + o, r.ys[0]);
-        for (let j = 1; j < n; j++) c.lineTo(r.xs[j] + o, r.ys[j]);
+        c.lineTo(r.xs[n - 1] + o, py);
+        c.lineTo(r.xs[0] + o, py);
       }
-      c.strokeStyle = stroke;
-      c.lineWidth = lw || 1;
-      c.setLineDash(dash || []);
-      c.stroke();
-      c.setLineDash([]);
+      c.closePath();
+
+      if (fill) {
+        c.fillStyle = fill;
+        c.fill();
+      }
+      if (stroke) {
+        if (r.wrap) {
+          c.beginPath();
+          c.moveTo(r.xs[0] + o, r.ys[0]);
+          for (let j = 1; j < n; j++) c.lineTo(r.xs[j] + o, r.ys[j]);
+        }
+        c.strokeStyle = stroke;
+        c.lineWidth = lw || 1;
+        c.setLineDash(dash || []);
+        c.stroke();
+        c.setLineDash([]);
+      }
     }
   }
-}
 
   /* ---------- отрисовка векторной карты ---------- */
 
@@ -1333,7 +1369,7 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
     const c = vm.ctx;
     const W = vm.w;
     const H = vm.h;
-    let i, j, p, q;
+    let i, p, q;
 
     c.clearRect(0, 0, W, H);
 
@@ -1905,8 +1941,6 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
       if (this.scene) this.setScene(this.scene);
     }
   };
-
-
   /* Опорный набор ярких звёзд: id, прямое восхождение, склонение, блеск, B−V. */
   const STARDATA =
     "aOri 88.7929 7.4071 0.50 1.85|bOri 78.6345 -8.2016 0.13 -0.03|gOri 81.2828 6.3497 1.64 -0.22|" +
@@ -2260,7 +2294,6 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
     "Печь:aFor-bFor,bFor-nFor|" +
     "Скульптор:aScl-bScl,bScl-gScl";
 
-
   const STARS = [];
   const STAR_INDEX = {};
   const CONSTELLATION_LINES = [];
@@ -2508,7 +2541,6 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
       ]);
     }
   })();
-
   /* ---------- глубокий каталог (HYG) ---------- */
 
   let DEEP_STARS = [];
@@ -2520,6 +2552,57 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
     'https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/stars.6.json',
     'https://raw.githubusercontent.com/ofrohn/d3-celestial/master/data/stars.6.json'
   ];
+
+  /* загрузчик astronomy-engine + IAU-модуль */
+
+  (function () {
+    if (window.Astronomy) return;
+    const s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://cdn.jsdelivr.net/npm/astronomy-engine@2/astronomy.browser.min.js';
+    document.head.appendChild(s);
+  })();
+
+  let IAU_LINES  = null;   // [ [[ra°,dec°],...], ... ]
+  let IAU_BOUNDS = null;   // [ [[ra°,dec°],...], ... ]
+
+  const IAU_URLS = [
+    'https://cdn.jsdelivr.net/npm/d3-celestial@0.7.35/data/constellations.lines.json',
+    'https://cdn.jsdelivr.net/npm/d3-celestial@0.7.35/data/constellations.bounds.json'
+  ];
+
+  function loadIAUConstellations() {
+    return Promise.all([
+      fetchText(IAU_URLS[0], 20000).then(JSON.parse).catch(() => null),
+      fetchText(IAU_URLS[1], 20000).then(JSON.parse).catch(() => null)
+    ]).then(([lines, bounds]) => {
+      if (lines && lines.features) {
+        IAU_LINES = [];
+        lines.features.forEach(f => {
+          const g = f.geometry; if (!g) return;
+          const parts = g.type === 'MultiLineString' ? g.coordinates : [g.coordinates];
+          parts.forEach(part => {
+            if (part.length > 1)
+              IAU_LINES.push(part.map(p => [wrap360(p[0]), p[1]]));
+          });
+        });
+      }
+      if (bounds && bounds.features) {
+        IAU_BOUNDS = [];
+        bounds.features.forEach(f => {
+          const g = f.geometry;
+          if (!g || g.type !== 'MultiPolygon') return;
+          g.coordinates.forEach(poly => poly.forEach(ring => {
+            IAU_BOUNDS.push(ring.map(p => [wrap360(p[0]), p[1]]));
+          }));
+        });
+      }
+      skyCache.key = null;
+      drawSky();
+      return !!(IAU_LINES || IAU_BOUNDS);
+    });
+  }
+
 
   function nearCurated(ra, dec) {
     const cd = Math.cos(dec * DEG);
@@ -2809,7 +2892,6 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
     ctx.restore();
   }
 
-
   const skyCanvas = $('#sky');
   const skyCtx = skyCanvas ? skyCanvas.getContext('2d') : null;
 
@@ -2978,34 +3060,39 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
       ctx.globalAlpha = 1;
     }
 
-    /* --- линии созвездий --- */
+    /* линии созвездий: IAU */
     if (STATE.sky.cons) {
-      ctx.lineWidth = Math.max(0.85, 1.05 * scale);
-      ctx.lineCap = 'round';
+      if (IAU_LINES) {
+        drawConstellationIAU(ctx, cx, cy, R, lst, lat, scale);
+        if (IAU_BOUNDS) drawConstellationBoundsIAU(ctx, cx, cy, R, lst, lat, scale);
+      } else {
+        ctx.lineWidth = Math.max(0.85, 1.05 * scale);
+        ctx.lineCap = 'round';
 
-      for (i = 0; i < CONSTELLATION_LINES.length; i++) {
-        const A = STARS[CONSTELLATION_LINES[i][0]];
-        const B = STARS[CONSTELLATION_LINES[i][1]];
-        if (!A || !B) continue;
+        for (i = 0; i < CONSTELLATION_LINES.length; i++) {
+          const A = STARS[CONSTELLATION_LINES[i][0]];
+          const B = STARS[CONSTELLATION_LINES[i][1]];
+          if (!A || !B) continue;
 
-        const pa = aaFast(A.sd, A.cd, A.ra, lst, sinLat, cosLat);
-        const pb = aaFast(B.sd, B.cd, B.ra, lst, sinLat, cosLat);
-        if (pa[0] < -0.5 || pb[0] < -0.5) continue;
+          const pa = aaFast(A.sd, A.cd, A.ra, lst, sinLat, cosLat);
+          const pb = aaFast(B.sd, B.cd, B.ra, lst, sinLat, cosLat);
+          if (pa[0] < -0.5 || pb[0] < -0.5) continue;
 
-        const qa = projectAzEl(pa[1], pa[0], cx, cy, R);
-        const qb = projectAzEl(pb[1], pb[0], cx, cy, R);
-        if (Math.hypot(qa[0] - qb[0], qa[1] - qb[1]) > R * 0.95) continue;
+          const qa = projectAzEl(pa[1], pa[0], cx, cy, R);
+          const qb = projectAzEl(pb[1], pb[0], cx, cy, R);
+          if (Math.hypot(qa[0] - qb[0], qa[1] - qb[1]) > R * 0.95) continue;
 
-        const hi = Math.min(pa[0], pb[0]);
-        ctx.strokeStyle = 'rgba(122,186,255,' + (0.14 + 0.16 * clamp(hi / 45, 0, 1)) + ')';
-        ctx.beginPath();
-        ctx.moveTo(qa[0], qa[1]);
-        ctx.lineTo(qb[0], qb[1]);
-        ctx.stroke();
+          const hi = Math.min(pa[0], pb[0]);
+          ctx.strokeStyle = 'rgba(122,186,255,' + (0.14 + 0.16 * clamp(hi / 45, 0, 1)) + ')';
+          ctx.beginPath();
+          ctx.moveTo(qa[0], qa[1]);
+          ctx.lineTo(qb[0], qb[1]);
+          ctx.stroke();
+        }
       }
     }
 
-    /* --- яркие звёзды и подписи --- */
+    /* яркие звёзды и подписи  */
     const showNames = STATE.sky.names && R > 110;
 
     for (i = 0; i < STARS.length; i++) {
@@ -3073,7 +3160,7 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
       }
     }
 
-    /* --- названия созвездий --- */
+    /* названия созвездий  */
     if (STATE.sky.cnames) {
       ctx.font = '600 ' + (10 * Math.max(0.85, scale)).toFixed(1) + 'px Manrope, sans-serif';
       ctx.textAlign = 'center';
@@ -3090,6 +3177,57 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
     }
 
     ctx.globalAlpha = 1;
+  }
+
+  /* отрисовка линий и границ созвездий IAU */
+
+  function drawConstellationIAU(ctx, cx, cy, R, lst, lat, scale) {
+    if (!IAU_LINES) return;
+    ctx.lineWidth = Math.max(0.85, 1.05 * scale);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(122,186,255,.24)';
+
+    for (let i = 0; i < IAU_LINES.length; i++) {
+      const seg = IAU_LINES[i];
+      ctx.beginPath();
+      let started = false, prevQ = null;
+
+      for (let k = 0; k < seg.length; k++) {
+        const aa = starAltAz(seg[k][0], seg[k][1], lst, lat);
+        if (aa.alt < -2) { started = false; prevQ = null; continue; }
+        const q = projectAzEl(aa.az, aa.alt, cx, cy, R);
+        if (prevQ && Math.hypot(q[0] - prevQ[0], q[1] - prevQ[1]) > R * 0.9) started = false;
+        if (started) ctx.lineTo(q[0], q[1]);
+        else { ctx.moveTo(q[0], q[1]); started = true; }
+        prevQ = q;
+      }
+      if (started) ctx.stroke();
+    }
+  }
+
+  function drawConstellationBoundsIAU(ctx, cx, cy, R, lst, lat, scale) {
+    if (!IAU_BOUNDS) return;
+    ctx.lineWidth = Math.max(0.6, 0.8 * scale);
+    ctx.setLineDash([3, 5]);
+    ctx.strokeStyle = 'rgba(120,170,255,.07)';
+
+    for (let i = 0; i < IAU_BOUNDS.length; i++) {
+      const ring = IAU_BOUNDS[i];
+      ctx.beginPath();
+      let started = false, prevQ = null;
+
+      for (let k = 0; k < ring.length; k++) {
+        const aa = starAltAz(ring[k][0], ring[k][1], lst, lat);
+        if (aa.alt < -2) { started = false; prevQ = null; continue; }
+        const q = projectAzEl(aa.az, aa.alt, cx, cy, R);
+        if (prevQ && Math.hypot(q[0] - prevQ[0], q[1] - prevQ[1]) > R * 0.9) started = false;
+        if (started) ctx.lineTo(q[0], q[1]);
+        else { ctx.moveTo(q[0], q[1]); started = true; }
+        prevQ = q;
+      }
+      if (started) ctx.stroke();
+    }
+    ctx.setLineDash([]);
   }
 
   /* ---------- главный рендер неба ---------- */
@@ -3154,8 +3292,7 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
 
             skyCtx.fillStyle = PLANETS[i].c;
             skyCtx.shadowColor = PLANETS[i].c;
-            skyCtx.shadowBlur
-                        skyCtx.shadowBlur = 10;
+            skyCtx.shadowBlur = 10;
             skyCtx.beginPath();
             skyCtx.arc(q[0], q[1], psz, 0, 7);
             skyCtx.fill();
@@ -3468,7 +3605,6 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
     skyCtx.fillText('зум 6° · сближение ' + sep.toFixed(3) + '°', ix, iy + rr + 13);
   }
 
-
   let dragScrub = false;
   let lastFrameTs = 0;
 
@@ -3599,7 +3735,6 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
 
     requestAnimationFrame(step);
   }
-
 
   function look(rec, obs, date) {
     const ecf = satelliteEcf(rec, date);
@@ -3997,8 +4132,6 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
 
     return result.sort((a, b) => a.tMin - b.tMin);
   }
-
-
   function transitScene(transit) {
     const obs = { lat: STATE.obs.lat, lon: STATE.obs.lon };
     const tracks = [];
@@ -4116,7 +4249,6 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
 
     TMAP.fit(all);
   }
-
 
   const closeupCanvas = $('#closeup');
   const closeupCtx = closeupCanvas ? closeupCanvas.getContext('2d') : null;
@@ -4541,10 +4673,6 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
     }
   }
 
-  /* =====================================================================
-   * 16. ПРИВЯЗКА ЭЛЕМЕНТОВ ИНТЕРФЕЙСА
-   * ===================================================================== */
-
   on('#satList', 'click', e => {
     const item = e.target.closest('.sat');
     if (!item) return;
@@ -4779,7 +4907,6 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
     recompute();
     drawSky();
   });
-
 
   function renderScene() {
     scene.tracks = [];
@@ -5137,7 +5264,6 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
       console.warn('telem', e);
     }
   }
-
 
   on('#trCalc', 'click', runTransits);
 
@@ -5504,7 +5630,6 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
     else renderScene();
   }
 
-
   setInterval(() => {
     const now = new Date();
 
@@ -5587,6 +5712,8 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
 
       setTimeout(() => { loadDeepStars(0).catch(() => {}); }, 900);
 
+      setTimeout(() => { loadIAUConstellations().catch(() => {}); }, 1500);
+
       (function loadPreciseCoastlines() {
         fetchText('https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json', 15000)
           .then(text => {
@@ -5636,7 +5763,6 @@ function vecPoly(vm, ring, latI, lonI, fill, stroke, lw, dash) {
       if (window.__hideLoader) window.__hideLoader();
     }
   })();
-
 
   window.addEventListener('resize', () => {
     try {
