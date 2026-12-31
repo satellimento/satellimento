@@ -6,7 +6,7 @@ within (disk radius + margin), the minimum is refined with FINE_STEP_S and the
 entry/exit moments are found by interpolating the disk-edge crossings.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
@@ -30,15 +30,28 @@ def _eph():
     return Loader(str(DATA_DIR), verbose=False)('de421.bsp')
 
 
+def _apply_fast_nutation(t):
+    try:
+        t._nutation_angles_radians = iau2000b_radians(t)
+    except AttributeError:
+        pass
+    return t
+
+
+def _parse_iso(value: str) -> datetime:
+    if value.endswith('Z'):
+        value = value[:-1] + '+00:00'
+    dt = datetime.fromisoformat(value)
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
 def _iso_ms(jd_tt: float) -> str:
     dt = ts.tt_jd(jd_tt).utc_datetime()
     return dt.isoformat(timespec='milliseconds').replace('+00:00', 'Z')
 
 
 def _series(sat: EarthSatellite, observer, body: str, jd_tt: np.ndarray) -> dict:
-    t = ts.tt_jd(jd_tt)
-    # IAU2000B nutation: ~1 mas accuracy, ~30x faster than the full IAU2000A
-    t._nutation_angles_radians = iau2000b_radians(t)
+    t = _apply_fast_nutation(ts.tt_jd(jd_tt))
     topo = (sat - observer).at(t)
     sat_el, sat_az, sat_range = topo.altaz()
     apparent = (_eph()['earth'] + observer).at(t).observe(_eph()[body]).apparent()
@@ -79,7 +92,7 @@ def _disk_interval(sat, observer, body: str, jd_c: float):
         exit_ = _edge_crossing(jd, d, k1 + 1, False) if k1 < len(jd) - 1 else None
         if entry is not None and exit_ is not None:
             return entry, exit_
-    return entry, exit_
+    return None, None
 
 
 def find_transits(
@@ -96,7 +109,7 @@ def find_transits(
     observer = wgs84.latlon(lat, lon, elevation_m=alt_m)
     events = []
     for p in find_passes(sat, lat, lon, alt_m, start, days, min_el):
-        rise = ts.from_datetime(datetime.fromisoformat(p['rise']['time']))
+        rise = ts.from_datetime(_parse_iso(p['rise']['time']))
         span_s = p['duration_s'] + 2  # pass times are rounded to 1 s
         jd = rise.tt - 1 / DAY_S + np.arange(0, span_s, COARSE_STEP_S) / DAY_S
         for body in bodies:
