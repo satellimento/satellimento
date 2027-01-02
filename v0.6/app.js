@@ -5164,94 +5164,137 @@
     drawSky();
   }
 
-  function renderTelemetry() {
-    const el = $('#telem');
-    if (!el) return;
-
-    const keys = selectedKeys();
-    let sat = SATS[STATE.liveSat];
-
-    if (!sat || !isSelected(STATE.liveSat)) sat = SATS[keys[0]];
-    if (!sat || !sat.satrec) {
-      el.innerHTML = '<div class="empty" style="padding:18px 6px">Выберите объекты слева</div>';
-      return;
-    }
-
-    try {
-      const now = new Date();
-      const lk = look(sat.satrec, STATE.obs, now);
-      const sub = subPoint(sat.satrec, now);
-
-      const sun = sunEcef(now);
-      const satKm = satelliteEcf(sat.satrec, now);
-      const lit = isSunlit(satKm, sun);
-      const sunAlt = lookEcf(STATE.obs, sun).el;
-
-      let nextPass = null;
-      STATE.passes.forEach(p => {
-        if (!nextPass && p.satKey === sat.key && p.t0 > Date.now()) nextPass = p;
+function initCollapsibles() {
+  const legend = $('.legend');
+  if (legend && !legend._cmpInit) {
+    const h5 = legend.querySelector('h5');
+    if (h5) {
+      h5.addEventListener('click', () => {
+        legend.classList.toggle('collapsed');
+        try {
+          localStorage.setItem('orbita_legend_collapsed',
+            legend.classList.contains('collapsed') ? '1' : '0');
+        } catch (e) {}
       });
-
-      function cell(label, value, cls) {
-        return '<div class="tcell"><span>' + label + '</span><b' +
-          (cls ? ' class="' + cls + '"' : '') + '>' + value + '</b></div>';
-      }
-
-      el.innerHTML =
-        '<div class="hd"><span class="swatch" style="background:' + sat.color + ';color:' + sat.color +
-        '"></span><b>' + sat.name + '</b>' +
-        '<span class="badge" style="margin-left:auto">SGP4</span></div><div class="tgrid">' +
-        cell('Азимут', lk ? lk.az.toFixed(2) + '°' : '—', (lk && lk.el > 0) ? 'hi' : '') +
-        cell('Высота', lk ? lk.el.toFixed(2) + '°' : '—', (lk && lk.el > 0) ? 'hi' : '') +
-        cell('Дистанция', lk ? Math.round(lk.dist) + ' км' : '—') +
-        cell('Высота орбиты', sub ? Math.round(sub.alt) + ' км' : '—') +
-        cell('Подспутн. точка', sub ? sub.lat.toFixed(2) + '° ' + sub.lon.toFixed(2) + '°' : '—') +
-        cell('Освещён', lit ? 'да' : 'в тени') + '</div><div class="nextpass">' +
-        ((lk && lk.el > 0)
-          ? '<span style="color:var(--gr)">● Сейчас над горизонтом</span> · Солнце ' + sunAlt.toFixed(1) + '°'
-          : (nextPass
-              ? 'Следующий пролёт через <b>' + formatDuration(nextPass.t0 - Date.now()) + '</b><br>' +
-                '<span style="font-family:var(--mono);font-size:10.5px">' +
-                fmt.ts.format(new Date(nextPass.t0)) + ' · макс ' + nextPass.maxEl.toFixed(0) + '° · ' +
-                azimuthName(nextPass.azRise) + '→' + azimuthName(nextPass.azSet) + '</span>'
-              : 'Солнце ' + sunAlt.toFixed(1) + '° · пролётов в окне нет')) +
-        '</div><div style="margin-top:10px;display:flex;gap:6px">' +
-        '<button class="btn sm" id="followBtn" style="flex:1">' +
-        (STATE.follow ? 'Стоп' : 'Следить') + '</button>' +
-        '<button class="btn sm" id="centerBtn" style="flex:1">На спутник</button></div>';
-
-      on('#followBtn', 'click', () => {
-        STATE.follow = !STATE.follow;
-        toast(STATE.follow ? 'Карта следует за спутником' : 'Слежение выключено');
-      });
-
-      on('#centerBtn', 'click', () => {
-        const s = subPoint(sat.satrec, new Date());
-        if (s) MAP.view(s.lat, s.lon, MAP.engine === 'ymaps' ? 4 : 3.6);
-      });
-
-      STATE.liveSat = sat.key;
-
-      scene.markers = scene.markers.filter(m => !m.live);
-      if (sub) {
-        scene.markers.push({
-          lat: sub.lat,
-          lon: sub.lon,
-          cls: 'mk-sat',
-          color: sat.color,
-          live: true,
-          html: '<div class="mk-sat" style="--c:' + sat.color +
-                '"><span class="ring"></span><span class="wings"></span><span class="core"></span></div>' +
-                '<div class="mk-lbl">' + sat.name + '</div>',
-          title: sat.name
-        });
-      }
-
-      MAP.render();
-    } catch (e) {
-      console.warn('telem', e);
+      legend._cmpInit = true;
+      try {
+        if (localStorage.getItem('orbita_legend_collapsed') === '1') {
+          legend.classList.add('collapsed');
+        }
+      } catch (e) {}
     }
   }
+
+  const telem = $('#telem');
+  if (telem && !telem._cmpInit) {
+    telem.addEventListener('click', e => {
+      if (e.target.closest('.hd')) {
+        telem.classList.toggle('collapsed');
+        try {
+          localStorage.setItem('orbita_telem_collapsed',
+            telem.classList.contains('collapsed') ? '1' : '0');
+        } catch (e) {}
+      }
+    });
+    telem._cmpInit = true;
+    try {
+      if (localStorage.getItem('orbita_telem_collapsed') === '1') {
+        telem.classList.add('collapsed');
+      }
+    } catch (e) {}
+  }
+}
+
+function renderTelemetry() {
+  const el = $('#telem');
+  if (!el) return;
+
+  initCollapsibles();
+
+  const keys = selectedKeys();
+  let sat = SATS[STATE.liveSat];
+
+  if (!sat || !isSelected(STATE.liveSat)) sat = SATS[keys[0]];
+  if (!sat || !sat.satrec) {
+    el.innerHTML = '<div class="empty" style="padding:18px 6px">Выберите объекты слева</div>';
+    return;
+  }
+
+  try {
+    const now = new Date();
+    const lk = look(sat.satrec, STATE.obs, now);
+    const sub = subPoint(sat.satrec, now);
+
+    const sun = sunEcef(now);
+    const satKm = satelliteEcf(sat.satrec, now);
+    const lit = isSunlit(satKm, sun);
+    const sunAlt = lookEcf(STATE.obs, sun).el;
+
+    let nextPass = null;
+    STATE.passes.forEach(p => {
+      if (!nextPass && p.satKey === sat.key && p.t0 > Date.now()) nextPass = p;
+    });
+
+    function cell(label, value, cls) {
+      return '<div class="tcell"><span>' + label + '</span><b' +
+        (cls ? ' class="' + cls + '"' : '') + '>' + value + '</b></div>';
+    }
+
+    el.innerHTML =
+      '<div class="hd"><span class="swatch" style="background:' + sat.color + ';color:' + sat.color +
+      '"></span><b>' + sat.name + '</b>' +
+      '<span class="badge" style="margin-left:auto">SGP4</span></div><div class="tgrid">' +
+      cell('Азимут', lk ? lk.az.toFixed(2) + '°' : '—', (lk && lk.el > 0) ? 'hi' : '') +
+      cell('Высота', lk ? lk.el.toFixed(2) + '°' : '—', (lk && lk.el > 0) ? 'hi' : '') +
+      cell('Дистанция', lk ? Math.round(lk.dist) + ' км' : '—') +
+      cell('Высота орбиты', sub ? Math.round(sub.alt) + ' км' : '—') +
+      cell('Подспутн. точка', sub ? sub.lat.toFixed(2) + '° ' + sub.lon.toFixed(2) + '°' : '—') +
+      cell('Освещён', lit ? 'да' : 'в тени') + '</div><div class="nextpass">' +
+      ((lk && lk.el > 0)
+        ? '<span style="color:var(--gr)">● Сейчас над горизонтом</span> · Солнце ' + sunAlt.toFixed(1) + '°'
+        : (nextPass
+            ? 'Следующий пролёт через <b>' + formatDuration(nextPass.t0 - Date.now()) + '</b><br>' +
+              '<span style="font-family:var(--mono);font-size:10.5px">' +
+              fmt.ts.format(new Date(nextPass.t0)) + ' · макс ' + nextPass.maxEl.toFixed(0) + '° · ' +
+              azimuthName(nextPass.azRise) + '→' + azimuthName(nextPass.azSet) + '</span>'
+            : 'Солнце ' + sunAlt.toFixed(1) + '° · пролётов в окне нет')) +
+      '</div><div style="margin-top:10px;display:flex;gap:6px">' +
+      '<button class="btn sm" id="followBtn" style="flex:1">' +
+      (STATE.follow ? 'Стоп' : 'Следить') + '</button>' +
+      '<button class="btn sm" id="centerBtn" style="flex:1">На спутник</button></div>';
+
+    on('#followBtn', 'click', () => {
+      STATE.follow = !STATE.follow;
+      toast(STATE.follow ? 'Карта следует за спутником' : 'Слежение выключено');
+    });
+
+    on('#centerBtn', 'click', () => {
+      const s = subPoint(sat.satrec, new Date());
+      if (s) MAP.view(s.lat, s.lon, MAP.engine === 'ymaps' ? 4 : 3.6);
+    });
+
+    STATE.liveSat = sat.key;
+
+    scene.markers = scene.markers.filter(m => !m.live);
+    if (sub) {
+      scene.markers.push({
+        lat: sub.lat,
+        lon: sub.lon,
+        cls: 'mk-sat',
+        color: sat.color,
+        live: true,
+        html: '<div class="mk-sat" style="--c:' + sat.color +
+              '"><span class="ring"></span><span class="wings"></span><span class="core"></span></div>' +
+              '<div class="mk-lbl">' + sat.name + '</div>',
+        title: sat.name
+      });
+    }
+
+    MAP.render();
+  } catch (e) {
+    console.warn('telem', e);
+  }
+}
 
   on('#trCalc', 'click', runTransits);
 

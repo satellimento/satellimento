@@ -713,7 +713,7 @@ input[type='range']::-moz-range-thumb {
 }
 .legend {
   left: 14px;
-  bottom: 14px;
+  bottom: 35px;
   padding: 12px 14px;
   max-width: 250px;
 }
@@ -741,7 +741,7 @@ input[type='range']::-moz-range-thumb {
 }
 .telem {
   right: 14px;
-  top: 14px;
+  top: 40px;
   padding: 15px 17px;
   width: 286px;
   max-height: calc(100% - 28px);
@@ -1320,4 +1320,51 @@ input[type='range']::-moz-range-thumb {
   .tb-stats {
     display: none;
   }
+}
+/* Сворачиваемые панели карты */
+.legend > h5,
+.telem > .hd {
+  cursor: pointer;
+  user-select: none;
+}
+.legend > h5 {
+  position: relative;
+  padding-right: 18px;
+}
+.legend > h5::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--tx3);
+  border-bottom: 1.5px solid var(--tx3);
+  transform: translateY(-70%) rotate(45deg);
+  transition: transform 0.25s;
+}
+.legend.collapsed > h5::after {
+  transform: translateY(-30%) rotate(-45deg);
+}
+.telem > .hd::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-right: 1.5px solid var(--tx3);
+  border-bottom: 1.5px solid var(--tx3);
+  transform: translateY(-30%) rotate(45deg);
+  transition: transform 0.25s;
+  flex: none;
+}
+.telem.collapsed > .hd::after {
+  transform: translateY(-70%) rotate(-135deg);
+}
+.legend.collapsed > *:not(h5),
+.telem.collapsed > *:not(.hd) {
+  display: none;
+}
+.legend.collapsed,
+.telem.collapsed {
+  padding-bottom: 12px;
 }
