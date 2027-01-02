@@ -17,6 +17,7 @@ def _point(topocentric, t) -> dict:
     alt, az, dist = topocentric.at(t).altaz()
     return {
         'time': iso(t.utc_datetime()),
+        'tt': float(t.tt),
         'az': round(az.degrees, 2),
         'el': round(alt.degrees, 2),
         'range_km': round(dist.km, 1),
@@ -24,16 +25,21 @@ def _point(topocentric, t) -> dict:
 
 
 def find_passes(
-    sat: EarthSatellite,
-    lat: float,
-    lon: float,
-    alt_m: float,
-    start: datetime,
-    days: float,
-    min_el: float,
+        sat: EarthSatellite,
+        lat: float,
+        lon: float,
+        alt_m: float,
+        start: datetime,
+        days: float,
+        min_el: float,
+        include_partial: bool = False,
 ) -> list[dict]:
-    """Passes with rise/set at min_el. A pass already in progress at `start`
-    or not finished by the end of the window is skipped."""
+    """Passes with rise/set at min_el.
+
+    By default a pass already in progress at `start` is skipped; with
+    include_partial=True it is kept with rise=None and duration counted
+    from `start`. A pass not finished by the end of the window is skipped.
+    """
     observer = wgs84.latlon(lat, lon, elevation_m=alt_m)
     topocentric = sat - observer
     t0 = ts.from_datetime(start)
@@ -45,17 +51,25 @@ def find_passes(
     rise_t = None
     for t, event in zip(times, events):
         if event == RISE:
-            current, rise_t = {'rise': _point(topocentric, t)}, t
-        elif current is None:
-            continue
+            current = {'rise': _point(topocentric, t)}
+            rise_t = t
         elif event == CULMINATE:
+            if current is None:
+                if not include_partial:
+                    continue
+                current = {'rise': None, 'partial': True}
+                rise_t = t0
             p = _point(topocentric, t)
             if 'max' not in current or p['el'] > current['max']['el']:
                 current['max'] = p
         elif event == SET:
+            if current is None:
+                if not include_partial:
+                    continue
+                current = {'rise': None, 'partial': True}
+                rise_t = t0
             current['set'] = _point(topocentric, t)
-            if 'max' in current:
-                current['duration_s'] = round((t.tt - rise_t.tt) * 86400)
-                passes.append(current)
+            current['duration_s'] = round((t.tt - rise_t.tt) * 86400.0, 3)
+            passes.append(current)
             current = None
     return passes
