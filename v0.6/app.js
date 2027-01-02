@@ -291,8 +291,11 @@
     );
   }
 
-  const CELESTRAK_URL = 'https://celestrak.org/NORAD/elements/gp.php';
+  const MIRROR_BASE = 'https://raw.githubusercontent.com/astrion-tech/celestrak-mirror/main/tle/';
 
+  function mirrorUrl(group) {
+    return MIRROR_BASE + group + '.tle';
+  }
   function makeSatellite(config, tle, source) {
     try {
       const satrec = satellite.twoline2satrec(tle[1], tle[2]);
@@ -362,160 +365,145 @@
   }
 
   function fetchLiveTLE() {
-    setLoader('Запрос к CelesTrak…', 0.3);
+  setLoader('Запрос к зеркалу CelesTrak…', 0.3);
 
-    const requests = [
-      fetchText(CELESTRAK_URL + '?GROUP=stations&FORMAT=tle', 7000).catch(() => null),
-      fetchText(CELESTRAK_URL + '?CATNR=20580&FORMAT=tle',    7000).catch(() => null),
-      fetchText(CELESTRAK_URL + '?CATNR=25994&FORMAT=tle',    7000).catch(() => null),
-      fetchText(CELESTRAK_URL + '?CATNR=33591&FORMAT=tle',    7000).catch(() => null),
-      fetchText(CELESTRAK_URL + '?CATNR=46984&FORMAT=tle',    7000).catch(() => null),
-      fetchText(CELESTRAK_URL + '?NAME=RASSVET&FORMAT=tle',   7000).catch(() => null)
-    ];
+  const requests = [
+    fetchText(mirrorUrl('stations'), 10000).catch(() => null),
+    fetchText(mirrorUrl('hst'),      10000).catch(() => null),
+    fetchText(mirrorUrl('weather'),  10000).catch(() => null),
+    fetchText(mirrorUrl('noaa'),     10000).catch(() => null),
+    fetchText(mirrorUrl('sarsat'),   10000).catch(() => null)
+  ];
 
-    return Promise.all(requests).then(results => {
-      const byCatalogNumber = {};
-      let rassvetTLE = null;
-      let hasLiveData = false;
+  return Promise.all(requests).then(results => {
+    const byCatalogNumber = {};
+    let hasLiveData = false;
 
-      results.forEach((text, index) => {
-        if (!text) return;
-        const records = parseTLE(text);
-        if (!records.length) return;
-        hasLiveData = true;
-
-        if (index === 5) {
-          rassvetTLE = records[0];
-          return;
-        }
-        records.forEach(rec => {
-          byCatalogNumber[+rec[1].substring(2, 7)] = rec;
-        });
+    results.forEach(text => {
+      if (!text) return;
+      const records = parseTLE(text);
+      if (!records.length) return;
+      hasLiveData = true;
+      records.forEach(rec => {
+        byCatalogNumber[+rec[1].substring(2, 7)] = rec;
       });
-
-      if (!hasLiveData) return false;
-
-      CATALOG.forEach(config => {
-        if (!config.cat) return;
-        const rec = byCatalogNumber[config.cat];
-        if (!rec) return;
-
-        const sat = makeSatellite(config, rec, 'CelesTrak');
-        if (sat) {
-          const previous = SATS[config.key];
-          sat.children = previous ? previous.children : [];
-          SATS[config.key] = sat;
-        }
-      });
-
-      if (rassvetTLE) {
-        const rassvetConfig = CATALOG.find(c => c.key === 'rassvet');
-        if (rassvetConfig) {
-          const sat = makeSatellite(rassvetConfig, rassvetTLE, 'CelesTrak');
-          if (sat) SATS.rassvet = sat;
-        }
-      }
-
-      renderSatelliteList();
-      updateSourceBadge();
-      return true;
     });
-  }
+
+    if (!hasLiveData) return false;
+
+    CATALOG.forEach(config => {
+      if (!config.cat) return;
+      const rec = byCatalogNumber[config.cat];
+      if (!rec) return;
+
+      const sat = makeSatellite(config, rec, 'зеркало');
+      if (sat) {
+        const previous = SATS[config.key];
+        sat.children = previous ? previous.children : [];
+        SATS[config.key] = sat;
+      }
+    });
+
+    renderSatelliteList();
+    updateSourceBadge();
+    return true;
+  });
+}
 
   /** Догружает группировки (Starlink / OneWeb) отдельными запросами. */
   function loadGroups() {
-    const groups = CATALOG.filter(c => c.multi);
-    let index = 0;
+  const groups = CATALOG.filter(c => c.multi);
+  let index = 0;
 
-    function loadNext() {
-      if (index >= groups.length) return Promise.resolve();
+  function loadNext() {
+    if (index >= groups.length) return Promise.resolve();
 
-      const config = groups[index++];
-      const parent = SATS[config.key];
-      if (!parent) return loadNext();
+    const config = groups[index++];
+    const parent = SATS[config.key];
+    if (!parent) return loadNext();
 
-      return fetchText(CELESTRAK_URL + '?GROUP=' + config.group + '&FORMAT=tle', 20000)
-        .then(text => {
-          const records = parseTLE(text).slice(0, config.limit);
-          if (!records.length) throw new Error('empty');
+    return fetchText(mirrorUrl(config.group), 15000)
+      .then(text => {
+        const records = parseTLE(text).slice(0, config.limit);
+        if (!records.length) throw new Error('empty');
 
-          parent.children = records.map((rec, i) => {
-            const satrec = satellite.twoline2satrec(rec[1], rec[2]);
-            return {
-              key: config.key + '#' + i,
-              name: rec[0],
-              tle: rec,
-              satrec,
-              src: 'CelesTrak',
-              ep: recordEpoch(satrec),
-              color: config.color,
-              mag: config.mag,
-              size: config.size,
-              parent: config.key,
-              isChild: true
-            };
-          });
-
-          parent.satrec = parent.children[0].satrec;
-          parent.src = 'CelesTrak';
-          parent.ep = parent.children[0].ep;
-
-          toast(config.name + ': загружено ' + parent.children.length + ' объектов', 'ok');
-        })
-        .catch(() => {})
-        .then(() => {
-          renderSatelliteList();
-          updateSourceBadge();
-          return loadNext();
+        parent.children = records.map((rec, i) => {
+          const satrec = satellite.twoline2satrec(rec[1], rec[2]);
+          return {
+            key: config.key + '#' + i,
+            name: rec[0],
+            tle: rec,
+            satrec,
+            src: 'зеркало',
+            ep: recordEpoch(satrec),
+            color: config.color,
+            mag: config.mag,
+            size: config.size,
+            parent: config.key,
+            isChild: true
+          };
         });
-    }
 
-    return loadNext();
+        parent.satrec = parent.children[0].satrec;
+        parent.src = 'зеркало';
+        parent.ep = parent.children[0].ep;
+
+        toast(config.name + ': загружено ' + parent.children.length + ' объектов', 'ok');
+      })
+      .catch(() => {})
+      .then(() => {
+        renderSatelliteList();
+        updateSourceBadge();
+        return loadNext();
+      });
   }
+
+  return loadNext();
+}
 
   function updateSourceBadge() {
-    const satellites = Object.keys(SATS).map(key => SATS[key]);
-    const liveCount = satellites.filter(s => s.src === 'CelesTrak').length;
+  const satellites = Object.keys(SATS).map(key => SATS[key]);
+  const liveCount = satellites.filter(s => s.src === 'зеркало').length;
 
-    const dot = $('#srcDot');
-    const text = $('#srcTxt');
+  const dot = $('#srcDot');
+  const text = $('#srcTxt');
 
-    if (dot && text) {
-      if (!satellites.length) {
-        dot.className = 'dot warn';
-        text.textContent = 'нет данных';
-      } else if (liveCount === satellites.length) {
-        dot.className = 'dot';
-        text.textContent = 'CelesTrak · live';
-      } else if (!liveCount) {
-        dot.className = 'dot err';
-        text.textContent = 'демо-элементы';
-      } else {
-        dot.className = 'dot warn';
-        text.textContent = 'CelesTrak + демо';
-      }
-    }
-
-    let total = 0;
-    satellites.forEach(s => {
-      total += (s.children && s.children.length) ? s.children.length : 1;
-    });
-
-    const countEl = $('#satCount');
-    if (countEl) countEl.textContent = total;
-
-    const epochs = satellites
-      .map(s => s.ep)
-      .filter(ep => ep && !isNaN(ep))
-      .sort((a, b) => b - a);
-
-    const ageEl = $('#tleAge');
-    if (ageEl) {
-      ageEl.textContent = epochs.length
-        ? Math.max(0, (Date.now() - epochs[0]) / MS_PER_HOUR).toFixed(1) + ' ч'
-        : '—';
+  if (dot && text) {
+    if (!satellites.length) {
+      dot.className = 'dot warn';
+      text.textContent = 'нет данных';
+    } else if (liveCount === satellites.length) {
+      dot.className = 'dot';
+      text.textContent = 'зеркало · live';
+    } else if (!liveCount) {
+      dot.className = 'dot err';
+      text.textContent = 'демо-элементы';
+    } else {
+      dot.className = 'dot warn';
+      text.textContent = 'зеркало + демо';
     }
   }
+
+  let total = 0;
+  satellites.forEach(s => {
+    total += (s.children && s.children.length) ? s.children.length : 1;
+  });
+
+  const countEl = $('#satCount');
+  if (countEl) countEl.textContent = total;
+
+  const epochs = satellites
+    .map(s => s.ep)
+    .filter(ep => ep && !isNaN(ep))
+    .sort((a, b) => b - a);
+
+  const ageEl = $('#tleAge');
+  if (ageEl) {
+    ageEl.textContent = epochs.length
+      ? Math.max(0, (Date.now() - epochs[0]) / MS_PER_HOUR).toFixed(1) + ' ч'
+      : '—';
+  }
+}
   function julianDate(date) {
     return date.getTime() / 864e5 + 2440587.5;
   }
